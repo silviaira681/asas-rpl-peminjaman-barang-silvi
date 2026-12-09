@@ -2,8 +2,9 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/includes/app.php';
+require_once __DIR__ . '/includes/gambar_barang.php';
 
-wajibRole(['admin', 'petugas']);
+wajibRole(['admin']);
 
 $pesan = '';
 $error = '';
@@ -373,6 +374,49 @@ function nilaiForm(array|null $edit, string $kolom, mixed $default = ''): mixed
             overflow-x: auto;
         }
 
+        .barang-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+            gap: 16px;
+        }
+
+        .barang-card {
+            overflow: hidden;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background: #fff;
+        }
+
+        .gambar-barang-thumbnail {
+            display: block;
+            width: 100%;
+            height: 160px;
+            object-fit: cover;
+            background: #eff6ff;
+        }
+
+        .barang-card-info {
+            display: grid;
+            gap: 8px;
+            padding: 14px;
+            font-size: 13px;
+        }
+
+        .barang-card-info h3 {
+            margin: 0;
+            color: #172554;
+            font-size: 16px;
+        }
+
+        .barang-card-kode {
+            color: #64748b;
+            font-size: 12px;
+        }
+
+        .barang-card .aksi {
+            margin-top: 4px;
+        }
+
         table {
             width: 100%;
             border-collapse: collapse;
@@ -644,91 +688,59 @@ function nilaiForm(array|null $edit, string $kolom, mixed $default = ''): mixed
             </a>
         </div>
 
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>No.</th>
-                        <th>Kode Barang</th>
-                        <th>Nama Barang</th>
-                        <th>Kategori</th>
-                        <th>Stok</th>
-                        <th>Kondisi</th>
-                        <th>Aksi</th>
-                    </tr>
-                </thead>
-
-                <tbody>
-                    <?php if (count($dataBarang) > 0): ?>
-                        <?php $no = 1; ?>
-
-                        <?php foreach ($dataBarang as $b): ?>
-                            <tr>
-                                <td><?= $no++ ?></td>
-
-                                <td>
-                                    <strong><?= e($b['kode_barang']) ?></strong>
-                                </td>
-
-                                <td><?= e($b['nama_barang']) ?></td>
-
-                                <td><?= e($b['nama_kategori'] ?? '-') ?></td>
-
-                                <td><?= (int)$b['stok'] ?></td>
-
-                                <td>
-                                    <?php
-                                    $kelasKondisi = strtolower($b['kondisi']);
-                                    ?>
-
-                                    <span class="badge <?= e($kelasKondisi) ?>">
-                                        <?= e($b['kondisi']) ?>
-                                    </span>
-                                </td>
-
-                                <td>
-                                    <div class="aksi">
-
-                                        <a
-                                            href="barang.php?edit=<?= (int)$b['id_barang'] ?>"
-                                            class="btn btn-warning"
-                                        >
-                                            Edit
-                                        </a>
-
-                                        <a
-                                            href="barcode_barang.php?id=<?= (int)$b['id_barang'] ?>"
-                                            target="_blank"
-                                            class="btn btn-success"
-                                        >
-                                            Barcode
-                                        </a>
-
-                                        <form method="POST" onsubmit="return confirm('Yakin ingin menghapus barang ini?')">
-                                            <input type="hidden" name="csrf_token" value="<?= e(tokenCSRF()) ?>">
-                                            <input type="hidden" name="aksi" value="hapus">
-                                            <input type="hidden" name="id_barang" value="<?= (int)$b['id_barang'] ?>">
-
-                                            <button type="submit" class="btn btn-danger">
-                                                Hapus
-                                            </button>
-                                        </form>
-
-                                    </div>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-
-                    <?php else: ?>
-                        <tr>
-                            <td colspan="7" style="text-align:center;padding:25px;">
-                                Data barang belum tersedia.
-                            </td>
-                        </tr>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
+        <?php if (count($dataBarang) > 0): ?>
+            <div class="barang-grid">
+                <?php foreach ($dataBarang as $b): ?>
+                    <?php
+                    $gambar = gambarBarang((string) $b['kode_barang'])
+                        ?? ilustrasiBarang(
+                            (string) $b['nama_barang'],
+                            (string) ($b['nama_kategori'] ?? '')
+                        );
+                    $kelasKondisi = strtolower($b['kondisi']);
+                    ?>
+                    <article class="barang-card">
+                        <img
+                            class="gambar-barang-thumbnail"
+                            src="<?= e($gambar) ?>"
+                            alt="Ilustrasi <?= e($b['nama_barang']) ?>"
+                            loading="lazy"
+                        >
+                        <div class="barang-card-info">
+                            <h3><?= e($b['nama_barang']) ?></h3>
+                            <span class="barang-card-kode"><?= e($b['kode_barang']) ?></span>
+                            <span>Kategori: <?= e($b['nama_kategori'] ?? '-') ?></span>
+                            <span>Stok: <?= (int) $b['stok'] ?></span>
+                            <span>
+                                Kondisi:
+                                <span class="badge <?= e($kelasKondisi) ?>">
+                                    <?= e($b['kondisi']) ?>
+                                </span>
+                            </span>
+                            <div class="aksi">
+                                <a
+                                    href="barang.php?edit=<?= (int) $b['id_barang'] ?>"
+                                    class="btn btn-warning"
+                                >Edit</a>
+                                <a
+                                    href="barcode_barang.php?id=<?= (int) $b['id_barang'] ?>"
+                                    target="_blank"
+                                    class="btn btn-success"
+                                >Barcode</a>
+                                <form method="POST" onsubmit="return confirm('Yakin ingin menghapus barang ini?')">
+                                    <input type="hidden" name="csrf_token" value="<?= e(tokenCSRF()) ?>">
+                                    <input type="hidden" name="aksi" value="hapus">
+                                    <input type="hidden" name="id_barang" value="<?= (int) $b['id_barang'] ?>">
+                                    <button type="submit" class="btn btn-danger">Hapus</button>
+                                </form>
+                            </div>
+                        </div>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        <?php else: ?>
+            <p style="text-align:center;padding:25px;">Data barang belum tersedia.</p>
+        <?php endif; ?>
 
     </section>
 

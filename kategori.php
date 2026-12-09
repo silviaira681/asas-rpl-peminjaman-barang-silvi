@@ -1,8 +1,9 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/includes/app.php';
+require_once __DIR__ . '/includes/gambar_barang.php';
 
-wajibRole(['admin', 'petugas']);
+wajibRole(['admin']);
 
 $pesan = '';
 $error = '';
@@ -60,6 +61,47 @@ $daftar = $pdo->query("
 headerHalaman('Data Kategori');
 ?>
 
+<style>
+    .kategori-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 16px;
+    }
+
+    .gambar-kategori {
+        display: block;
+        width: 100%;
+        height: 150px;
+        object-fit: cover;
+        background: #eff6ff;
+    }
+
+    .kategori-card {
+        overflow: hidden;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        background: #fff;
+    }
+
+    .kategori-card-info {
+        display: grid;
+        gap: 10px;
+        padding: 14px;
+    }
+
+    .kategori-card-info h4 {
+        margin: 0;
+        color: #172554;
+    }
+
+    .kategori-card .actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+</style>
+
 <?php if ($pesan): ?><div class="alert"><?= e($pesan) ?></div><?php endif; ?>
 <?php if ($error): ?><div class="alert error"><?= e($error) ?></div><?php endif; ?>
 
@@ -82,35 +124,35 @@ headerHalaman('Data Kategori');
 
 <section class="panel">
 <h3>Daftar Kategori</h3>
-<div class="table-wrap">
-<table>
-<thead><tr><th>No.</th><th>Nama Kategori</th><th>Jumlah Barang</th><th>Aksi</th></tr></thead>
-<tbody>
 <?php if ($daftar): ?>
-<?php foreach ($daftar as $i => $k): ?>
-<tr>
-    <td><?= $i + 1 ?></td>
-    <td><?= e($k['nama_kategori']) ?></td>
-    <td><?= e($k['jumlah_barang']) ?></td>
-    <td>
-        <div class="actions">
-            <a class="btn" href="kategori.php?edit=<?= e($k['id_kategori']) ?>">Edit</a>
-            <form method="post" onsubmit="return confirm('Yakin ingin menghapus kategori ini?')">
-                <input type="hidden" name="csrf_token" value="<?= e(tokenCSRF()) ?>">
-                <input type="hidden" name="aksi" value="hapus">
-                <input type="hidden" name="id_kategori" value="<?= e($k['id_kategori']) ?>">
-                <button class="btn-danger" type="submit">Hapus</button>
-            </form>
+<div class="kategori-grid">
+<?php foreach ($daftar as $k): ?>
+    <article class="kategori-card">
+        <img
+            class="gambar-kategori"
+            src="<?= e(ilustrasiKategori((string) $k['nama_kategori'])) ?>"
+            alt="Ilustrasi kategori <?= e($k['nama_kategori']) ?>"
+            loading="lazy"
+        >
+        <div class="kategori-card-info">
+            <h4><?= e($k['nama_kategori']) ?></h4>
+            <span>Jumlah barang: <?= e($k['jumlah_barang']) ?></span>
+            <div class="actions">
+                <a class="btn" href="kategori.php?edit=<?= e($k['id_kategori']) ?>">Edit</a>
+                <form method="post" onsubmit="return confirm('Yakin ingin menghapus kategori ini?')">
+                    <input type="hidden" name="csrf_token" value="<?= e(tokenCSRF()) ?>">
+                    <input type="hidden" name="aksi" value="hapus">
+                    <input type="hidden" name="id_kategori" value="<?= e($k['id_kategori']) ?>">
+                    <button class="btn-danger" type="submit">Hapus</button>
+                </form>
+            </div>
         </div>
-    </td>
-</tr>
+    </article>
 <?php endforeach; ?>
-<?php else: ?>
-<tr><td colspan="4" class="empty">Belum ada kategori.</td></tr>
-<?php endif; ?>
-</tbody>
-</table>
 </div>
+<?php else: ?>
+<p class="empty">Belum ada kategori.</p>
+<?php endif; ?>
 </section>
 
 <?php footerHalaman(); ?>

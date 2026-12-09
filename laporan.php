@@ -8,6 +8,14 @@ wajibRole(['admin', 'petugas']);
 // Mengambil filter tanggal
 $tanggalAwal = $_GET['tanggal_awal'] ?? date('Y-m-01');
 $tanggalAkhir = $_GET['tanggal_akhir'] ?? date('Y-m-d');
+$namaPeminjamFilter = trim((string) ($_GET['nama_peminjam'] ?? ''));
+$namaBarangFilter = trim((string) ($_GET['nama_barang'] ?? ''));
+$statusFilter = (string) ($_GET['status'] ?? '');
+$statusTersedia = ['menunggu', 'disetujui', 'ditolak', 'dikembalikan'];
+
+if (!in_array($statusFilter, $statusTersedia, true)) {
+    $statusFilter = '';
+}
 
 // Validasi format tanggal
 function tanggalValid(string $tanggal): bool
@@ -44,12 +52,30 @@ $sql = "
     INNER JOIN barang b ON p.id_barang = b.id_barang
     LEFT JOIN pengembalian pg
         ON p.id_peminjaman = pg.id_peminjaman
-    WHERE DATE(p.tgl_pinjam) BETWEEN ? AND ?
-    ORDER BY p.tgl_pinjam DESC
 ";
 
+$kondisi = ['DATE(p.tgl_pinjam) BETWEEN ? AND ?'];
+$parameter = [$tanggalAwal, $tanggalAkhir];
+
+if ($namaPeminjamFilter !== '') {
+    $kondisi[] = 'u.nama LIKE ?';
+    $parameter[] = '%' . $namaPeminjamFilter . '%';
+}
+
+if ($namaBarangFilter !== '') {
+    $kondisi[] = 'b.nama_barang LIKE ?';
+    $parameter[] = '%' . $namaBarangFilter . '%';
+}
+
+if ($statusFilter !== '') {
+    $kondisi[] = 'p.status = ?';
+    $parameter[] = $statusFilter;
+}
+
+$sql .= ' WHERE ' . implode(' AND ', $kondisi) . ' ORDER BY p.tgl_pinjam DESC';
+
 $stmt = $pdo->prepare($sql);
-$stmt->execute([$tanggalAwal, $tanggalAkhir]);
+$stmt->execute($parameter);
 $dataLaporan = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Menghitung statistik
@@ -59,6 +85,9 @@ $totalDisetujui = 0;
 $totalDitolak = 0;
 $totalDikembalikan = 0;
 $totalDenda = 0;
+$teksStatusFilter = $statusFilter === '' ? 'Semua' : ucfirst($statusFilter);
+$teksPeminjamFilter = $namaPeminjamFilter === '' ? 'Semua' : $namaPeminjamFilter;
+$teksBarangFilter = $namaBarangFilter === '' ? 'Semua' : $namaBarangFilter;
 
 foreach ($dataLaporan as $data) {
     switch ($data['status']) {
@@ -77,50 +106,6 @@ foreach ($dataLaporan as $data) {
     }
 
     $totalDenda += (int) $data['denda'];
-}
-
-// Export CSV
-if (isset($_GET['export']) && $_GET['export'] === 'csv') {
-    header('Content-Type: text/csv; charset=UTF-8');
-    header('Content-Disposition: attachment; filename="laporan_peminjaman_' . date('Ymd_His') . '.csv"');
-
-    $output = fopen('php://output', 'w');
-
-    // BOM agar karakter Indonesia terbaca dengan baik di Excel
-    fwrite($output, "\xEF\xBB\xBF");
-
-    fputcsv($output, [
-        'No',
-        'Nama Peminjam',
-        'Kode Barang',
-        'Nama Barang',
-        'Jumlah',
-        'Tanggal Pinjam',
-        'Batas Kembali',
-        'Tanggal Dikembalikan',
-        'Status',
-        'Terlambat (Hari)',
-        'Denda'
-    ], ';');
-
-    foreach ($dataLaporan as $index => $data) {
-        fputcsv($output, [
-            $index + 1,
-            $data['nama'],
-            $data['kode_barang'],
-            $data['nama_barang'],
-            $data['jumlah'],
-            $data['tgl_pinjam'],
-            $data['tgl_kembali'],
-            $data['tgl_dikembalikan'] ?? '-',
-            ucfirst($data['status']),
-            $data['terlambat'],
-            $data['denda']
-        ], ';');
-    }
-
-    fclose($output);
-    exit;
 }
 
 headerHalaman('Laporan Peminjaman Barang');
@@ -187,14 +172,6 @@ headerHalaman('Laporan Peminjaman Barang');
         background: #166534;
     }
 
-    .btn-csv {
-        background: #d97706;
-    }
-
-    .btn-csv:hover {
-        background: #b45309;
-    }
-
     .status {
         display: inline-block;
         padding: 5px 9px;
@@ -202,6 +179,57 @@ headerHalaman('Laporan Peminjaman Barang');
         font-size: 12px;
         background: #e2e8f0;
         color: #334155;
+    }
+
+    .print-header {
+        display: none;
+    }
+
+    body.pdf-export .sidebar,
+    body.pdf-export .topbar,
+    body.pdf-export .filter-box,
+    body.pdf-export .aksi-laporan {
+        display: none !important;
+    }
+
+    body.pdf-export .main-content {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+    }
+
+    body.pdf-export .content {
+        box-shadow: none !important;
+    }
+
+    body.pdf-export .print-header {
+        display: block;
+        margin-bottom: 16px;
+    }
+
+    body.pdf-export .statistik {
+        grid-template-columns: repeat(6, 1fr);
+    }
+
+    body.pdf-export table {
+        font-size: 9px;
+    }
+
+    body.pdf-export th,
+    body.pdf-export td {
+        padding: 5px 4px;
+        font-size: 9px;
+        overflow-wrap: anywhere;
+    }
+
+    body.pdf-export .status {
+        background: transparent;
+        color: #000;
+    }
+
+    @page {
+        size: landscape;
+        margin: 12mm;
     }
 
     @media print {
@@ -212,9 +240,24 @@ headerHalaman('Laporan Peminjaman Barang');
             display: none !important;
         }
 
+        .print-header {
+            display: block;
+            margin-bottom: 16px;
+        }
+
+        .print-header h1 {
+            margin-bottom: 6px;
+            font-size: 20px;
+        }
+
+        .print-header p {
+            font-size: 12px;
+        }
+
         .main-content {
             margin: 0 !important;
             padding: 0 !important;
+            width: 100% !important;
         }
 
         .content {
@@ -224,9 +267,75 @@ headerHalaman('Laporan Peminjaman Barang');
 
         body {
             background: white;
+            color: #000;
+            font-size: 10px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        .statistik {
+            grid-template-columns: repeat(6, 1fr);
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+
+        .stat-card {
+            padding: 8px;
+            break-inside: avoid;
+        }
+
+        .stat-card h3 {
+            font-size: 9px;
+        }
+
+        .stat-card p {
+            font-size: 14px;
+        }
+
+        table {
+            width: 100%;
+            table-layout: auto;
+            margin-top: 8px;
+            font-size: 9px;
+        }
+
+        th,
+        td {
+            padding: 5px 4px;
+            font-size: 9px;
+            overflow-wrap: anywhere;
+        }
+
+        thead {
+            display: table-header-group;
+        }
+
+        tr {
+            break-inside: avoid;
+        }
+
+        .status {
+            padding: 0;
+            background: transparent;
+            color: #000;
         }
     }
 </style>
+
+<div class="print-header">
+    <h1>Laporan Peminjaman Barang</h1>
+    <p>
+        Periode:
+        <?= e(date('d-m-Y', strtotime($tanggalAwal))) ?>
+        sampai
+        <?= e(date('d-m-Y', strtotime($tanggalAkhir))) ?>
+    </p>
+    <p>
+        Filter: Status <?= e($teksStatusFilter) ?> |
+        Peminjam <?= e($teksPeminjamFilter) ?> |
+        Barang <?= e($teksBarangFilter) ?>
+    </p>
+</div>
 
 <div class="filter-box">
     <form method="GET" action="laporan.php"
@@ -242,6 +351,35 @@ headerHalaman('Laporan Peminjaman Barang');
             <label>Tanggal Akhir</label>
             <input type="date" name="tanggal_akhir"
                    value="<?= e($tanggalAkhir) ?>" required>
+        </div>
+
+        <div class="field">
+            <label>Nama Peminjam</label>
+            <input type="text" name="nama_peminjam"
+                   value="<?= e($namaPeminjamFilter) ?>"
+                   placeholder="Cari nama peminjam">
+        </div>
+
+        <div class="field">
+            <label>Nama Barang</label>
+            <input type="text" name="nama_barang"
+                   value="<?= e($namaBarangFilter) ?>"
+                   placeholder="Cari nama barang">
+        </div>
+
+        <div class="field">
+            <label>Status</label>
+            <select name="status">
+                <option value="">Semua Status</option>
+                <?php foreach ($statusTersedia as $status): ?>
+                    <option
+                        value="<?= e($status) ?>"
+                        <?= $statusFilter === $status ? 'selected' : '' ?>
+                    >
+                        <?= e(ucfirst($status)) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
         </div>
 
         <button type="submit">Tampilkan Laporan</button>
@@ -284,14 +422,14 @@ headerHalaman('Laporan Peminjaman Barang');
 
 <div class="aksi-laporan">
     <button type="button" class="btn-cetak"
+            title="Untuk PDF, pilih Simpan sebagai PDF pada dialog cetak."
             onclick="window.print()">
-        Cetak Laporan
+        Cetak / Simpan PDF
     </button>
 
-    <a class="btn btn-csv"
-       href="laporan.php?tanggal_awal=<?= e($tanggalAwal) ?>&tanggal_akhir=<?= e($tanggalAkhir) ?>&export=csv">
-        Export Excel / CSV
-    </a>
+    <button type="button" class="btn" id="unduh-pdf">
+        Unduh PDF
+    </button>
 </div>
 
 <h3>Detail Laporan Peminjaman</h3>
@@ -353,6 +491,61 @@ headerHalaman('Laporan Peminjaman Barang');
         <?php endif; ?>
     </tbody>
 </table>
+
+<script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js"></script>
+<script>
+    const tombolUnduhPdf = document.getElementById('unduh-pdf');
+
+    tombolUnduhPdf.addEventListener('click', async function () {
+        if (typeof html2pdf !== 'function') {
+            alert('Fitur PDF tidak tersedia. Periksa koneksi internet lalu coba lagi.');
+            return;
+        }
+
+        const jendelaPdf = window.open('', '_blank');
+        const kontenLaporan = document.querySelector('.content');
+        const namaFile = 'laporan_peminjaman_<?= e($tanggalAwal) ?>_<?= e($tanggalAkhir) ?>.pdf';
+        document.body.classList.add('pdf-export');
+        tombolUnduhPdf.disabled = true;
+
+        try {
+            const pdf = await html2pdf()
+                .set({
+                    margin: 10,
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 2, useCORS: true },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+                    pagebreak: { mode: ['css', 'legacy'] }
+                })
+                .from(kontenLaporan)
+                .toPdf()
+                .get('pdf');
+
+            const pdfUrl = URL.createObjectURL(pdf.output('blob'));
+            const tautanUnduh = document.createElement('a');
+            tautanUnduh.href = pdfUrl;
+            tautanUnduh.download = namaFile;
+            document.body.appendChild(tautanUnduh);
+            tautanUnduh.click();
+            tautanUnduh.remove();
+
+            if (jendelaPdf) {
+                jendelaPdf.location.href = pdfUrl;
+            } else {
+                alert('Unduhan dimulai, tetapi browser memblokir tab PDF. Izinkan pop-up untuk membuka pratinjau PDF.');
+            }
+        } catch (error) {
+            if (jendelaPdf) {
+                jendelaPdf.close();
+            }
+            console.error('Gagal membuat PDF laporan:', error);
+            alert('PDF gagal dibuat. Silakan coba lagi.');
+        } finally {
+            document.body.classList.remove('pdf-export');
+            tombolUnduhPdf.disabled = false;
+        }
+    });
+</script>
 
 <?php
 footerHalaman();

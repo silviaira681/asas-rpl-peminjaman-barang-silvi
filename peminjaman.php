@@ -11,6 +11,7 @@ $error = '';
 
 $isAdmin = ($role === 'admin');
 $isPetugas = ($role === 'petugas');
+$isSiswa = ($role === 'siswa');
 $isPengelola = ($isAdmin || $isPetugas);
 
 // =====================================
@@ -86,6 +87,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('Stok barang tidak mencukupi.');
             }
 
+            $pdo->beginTransaction();
+
+            $kunciPengguna = $pdo->prepare("
+                SELECT id_user
+                FROM users
+                WHERE id_user = ?
+                FOR UPDATE
+            ");
+            $kunciPengguna->execute([$idUser]);
+
+            if (!$kunciPengguna->fetchColumn()) {
+                throw new RuntimeException('Akun pengguna tidak ditemukan.');
+            }
+
+            $hitungPeminjamanAktif = $pdo->prepare("
+                SELECT COUNT(*)
+                FROM peminjaman
+                WHERE id_user = ?
+                  AND status IN ('menunggu', 'disetujui')
+            ");
+            $hitungPeminjamanAktif->execute([$idUser]);
+
+            if ((int) $hitungPeminjamanAktif->fetchColumn() >= 3) {
+                throw new RuntimeException(
+                    'Batasan akses ditolak. Maksimal 3 peminjaman aktif.'
+                );
+            }
+
             $stmt = $pdo->prepare("
                 INSERT INTO peminjaman
                 (
@@ -106,6 +135,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $tglPinjam,
                 $tglKembali
             ]);
+
+            $pdo->commit();
 
             try {
                 catatAktivitas(
@@ -218,6 +249,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $pdo->commit();
+
+            if ($aksi === 'setujui' && $isPetugas) {
+                header('Location: cetak_peminjaman.php?id=' . $id);
+                exit;
+            }
         } else {
             throw new RuntimeException('Aksi tidak dikenal.');
         }
@@ -285,7 +321,11 @@ if ($isPengelola) {
 
 $daftar = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-headerHalaman('Data Peminjaman');
+headerHalaman(
+    $isPetugas || $role === 'siswa'
+        ? 'Data Pengajuan'
+        : 'Data Peminjaman'
+);
 ?>
 
 <style>
@@ -451,7 +491,7 @@ headerHalaman('Data Peminjaman');
     </div>
 <?php endif; ?>
 
-<section class="panel">
+<section class="panel" id="form-pengajuan">
 
     <h3>Form Pengajuan Peminjaman</h3>
 
@@ -572,7 +612,7 @@ headerHalaman('Data Peminjaman');
 
 </section>
 
-<section class="panel">
+<section class="panel" id="riwayat-peminjaman">
 
     <h3>Daftar Peminjaman</h3>
 
@@ -589,7 +629,7 @@ headerHalaman('Data Peminjaman');
                     <th>Tanggal Kembali</th>
                     <th>Status</th>
 
-                    <?php if ($isPengelola): ?>
+                    <?php if ($isPengelola || $isSiswa): ?>
                         <th>Aksi</th>
                     <?php endif; ?>
                 </tr>
@@ -680,6 +720,30 @@ headerHalaman('Data Peminjaman');
 
                                         </div>
 
+                                    <?php elseif ($isPetugas && $p['status'] === 'disetujui'): ?>
+                                        <a
+                                            class="btn"
+                                            href="cetak_peminjaman.php?id=<?= (int) $p['id_peminjaman'] ?>"
+                                            target="_blank"
+                                            rel="noopener"
+                                        >
+                                            Lihat Struk
+                                        </a>
+                                    <?php else: ?>
+                                        -
+                                    <?php endif; ?>
+                                </td>
+                            <?php elseif ($isSiswa): ?>
+                                <td>
+                                    <?php if (in_array($p['status'], ['menunggu', 'dikembalikan'], true)): ?>
+                                        <a
+                                            class="btn"
+                                            href="cetak_peminjaman.php?id=<?= (int) $p['id_peminjaman'] ?>"
+                                            target="_blank"
+                                            rel="noopener"
+                                        >
+                                            Cetak Struk
+                                        </a>
                                     <?php else: ?>
                                         -
                                     <?php endif; ?>
@@ -692,7 +756,7 @@ headerHalaman('Data Peminjaman');
 
                     <tr>
                         <td
-                            colspan="<?= $isPengelola ? 9 : 8 ?>"
+                            colspan="<?= $isPengelola || $isSiswa ? 9 : 8 ?>"
                             class="empty"
                         >
                             Belum ada data peminjaman.

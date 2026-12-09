@@ -14,6 +14,7 @@ if (!isset($_SESSION['user_id'])) {
 $nama = $_SESSION['nama'] ?? 'Pengguna';
 $username = $_SESSION['username'] ?? '';
 $role = $_SESSION['role'] ?? '';
+$idUser = (int) $_SESSION['user_id'];
 
 function e($value): string
 {
@@ -25,36 +26,68 @@ $totalBarang = (int) $pdo->query(
     "SELECT COUNT(*) FROM barang"
 )->fetchColumn();
 
-$totalPeminjaman = (int) $pdo->query(
-    "SELECT COUNT(*) FROM peminjaman"
-)->fetchColumn();
+if ($role === 'siswa') {
+    $stmtTotal = $pdo->prepare(
+        "SELECT COUNT(*) FROM peminjaman WHERE id_user = ?"
+    );
+    $stmtTotal->execute([$idUser]);
+    $totalPeminjaman = (int) $stmtTotal->fetchColumn();
 
-$totalMenunggu = (int) $pdo->query(
-    "SELECT COUNT(*) FROM peminjaman WHERE status = 'menunggu'"
-)->fetchColumn();
+    $stmtMenunggu = $pdo->prepare(
+        "SELECT COUNT(*) FROM peminjaman WHERE id_user = ? AND status = 'menunggu'"
+    );
+    $stmtMenunggu->execute([$idUser]);
+    $totalMenunggu = (int) $stmtMenunggu->fetchColumn();
 
-$totalPengguna = (int) $pdo->query(
-    "SELECT COUNT(*) FROM users"
-)->fetchColumn();
+    $stmt = $pdo->prepare("
+        SELECT
+            p.id_peminjaman,
+            u.nama,
+            b.nama_barang,
+            p.jumlah,
+            p.tgl_pinjam,
+            p.tgl_kembali,
+            p.status
+        FROM peminjaman p
+        JOIN users u ON p.id_user = u.id_user
+        JOIN barang b ON p.id_barang = b.id_barang
+        WHERE p.id_user = ?
+        ORDER BY p.id_peminjaman DESC
+        LIMIT 5
+    ");
+    $stmt->execute([$idUser]);
+    $peminjamanTerbaru = $stmt->fetchAll(PDO::FETCH_ASSOC);
+} else {
+    $totalPeminjaman = (int) $pdo->query(
+        "SELECT COUNT(*) FROM peminjaman"
+    )->fetchColumn();
 
-// Mengambil lima peminjaman terbaru
-$stmt = $pdo->query("
-    SELECT
-        p.id_peminjaman,
-        u.nama,
-        b.nama_barang,
-        p.jumlah,
-        p.tgl_pinjam,
-        p.tgl_kembali,
-        p.status
-    FROM peminjaman p
-    JOIN users u ON p.id_user = u.id_user
-    JOIN barang b ON p.id_barang = b.id_barang
-    ORDER BY p.id_peminjaman DESC
-    LIMIT 5
-");
+    $totalMenunggu = (int) $pdo->query(
+        "SELECT COUNT(*) FROM peminjaman WHERE status = 'menunggu'"
+    )->fetchColumn();
 
-$peminjamanTerbaru = $stmt->fetchAll();
+    $totalPengguna = (int) $pdo->query(
+        "SELECT COUNT(*) FROM users"
+    )->fetchColumn();
+
+    // Mengambil lima peminjaman terbaru
+    $stmt = $pdo->query("
+        SELECT
+            p.id_peminjaman,
+            u.nama,
+            b.nama_barang,
+            p.jumlah,
+            p.tgl_pinjam,
+            p.tgl_kembali,
+            p.status
+        FROM peminjaman p
+        JOIN users u ON p.id_user = u.id_user
+        JOIN barang b ON p.id_barang = b.id_barang
+        ORDER BY p.id_peminjaman DESC
+        LIMIT 5
+    ");
+    $peminjamanTerbaru = $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
 
 function tanggal($tanggal): string
 {
@@ -294,13 +327,24 @@ th {
 
     <nav class="menu">
         <a href="dashboard.php" class="active">🏠 Dashboard</a>
-        <a href="barang.php">📦 Data Barang</a>
-        <a href="kategori.php">📂 Data Kategori</a>
-        <a href="peminjaman.php">📝 Data Peminjaman</a>
-        <a href="pengembalian.php">↩️ Data Pengembalian</a>
+        <?php if ($role === 'petugas'): ?>
+            <a href="peminjaman.php">📝 Data Pengajuan</a>
+            <a href="pengembalian.php">↩️ Data Pengembalian</a>
+            <a href="laporan.php">📊 Laporan Peminjaman</a>
+        <?php elseif ($role === 'siswa'): ?>
+            <a href="data_barang_siswa.php">📦 Data Barang</a>
+            <a href="peminjaman.php#form-pengajuan">📝 Ajukan Peminjaman</a>
+            <a href="peminjaman.php#riwayat-peminjaman">📋 Riwayat Peminjaman</a>
+        <?php else: ?>
+            <a href="barang.php">📦 Data Barang</a>
+            <a href="kategori.php">📂 Data Kategori</a>
+            <a href="peminjaman.php">📝 Data Peminjaman</a>
+            <a href="pengembalian.php">↩️ Data Pengembalian</a>
 
-        <?php if ($role === 'admin'): ?>
-            <a href="pengguna.php">👥 Data Pengguna</a>
+            <?php if ($role === 'admin'): ?>
+                <a href="pengguna.php">👥 Data Pengguna</a>
+                <a href="backup_restore.php">💾 Backup dan Restore</a>
+            <?php endif; ?>
         <?php endif; ?>
 
         <div class="menu-title">Akun</div>
@@ -324,8 +368,12 @@ th {
     <section class="welcome">
         <h2>Selamat Datang, <?= e($nama) ?>!</h2>
         <p>
-            Selamat datang di Sistem Informasi Peminjaman Barang Sekolah.
-            Kelola data barang, peminjaman, dan pengembalian dengan mudah.
+            <?php if ($role === 'siswa'): ?>
+                Ajukan peminjaman barang dan pantau status pengajuan Anda.
+            <?php else: ?>
+                Selamat datang di Sistem Informasi Peminjaman Barang Sekolah.
+                Kelola data barang, peminjaman, dan pengembalian dengan mudah.
+            <?php endif; ?>
         </p>
     </section>
 
@@ -346,10 +394,12 @@ th {
             <div class="number"><?= $totalMenunggu ?></div>
         </div>
 
-        <div class="card">
-            <div class="label">👥 Total Pengguna</div>
-            <div class="number"><?= $totalPengguna ?></div>
-        </div>
+        <?php if ($role !== 'siswa'): ?>
+            <div class="card">
+                <div class="label">👥 Total Pengguna</div>
+                <div class="number"><?= $totalPengguna ?></div>
+            </div>
+        <?php endif; ?>
 
     </section>
 

@@ -261,21 +261,32 @@ function headerHalaman(string $judul): void
 
         <a href="dashboard.php">🏠 Dashboard</a>
 
-        <?php if (in_array($role, ['admin', 'petugas'], true)): ?>
-            <a href="barang.php">📦 Data Barang</a>
-            <a href="kategori.php">📁 Kategori Barang</a>
-        <?php endif; ?>
+        <?php if ($role === 'petugas'): ?>
+            <a href="peminjaman.php">📝 Data Pengajuan</a>
+            <a href="pengembalian.php">📥 Pengembalian</a>
+            <a href="laporan.php">📊 Laporan Peminjaman</a>
+        <?php elseif ($role === 'siswa'): ?>
+            <a href="data_barang_siswa.php">📦 Data Barang</a>
+            <a href="peminjaman.php#form-pengajuan">📝 Ajukan Peminjaman</a>
+            <a href="peminjaman.php#riwayat-peminjaman">📋 Riwayat Peminjaman</a>
+        <?php else: ?>
+            <?php if (in_array($role, ['admin', 'petugas'], true)): ?>
+                <a href="barang.php">📦 Data Barang</a>
+                <a href="kategori.php">📁 Kategori Barang</a>
+            <?php endif; ?>
 
-        <a href="peminjaman.php">📝 Peminjaman</a>
-        <a href="pengembalian.php">📥 Pengembalian</a>
+            <a href="peminjaman.php">📝 Peminjaman</a>
+            <a href="pengembalian.php">📥 Pengembalian</a>
 
-        <?php if (in_array($role, ['admin', 'petugas'], true)): ?>
-            <a href="laporan.php">📊 Laporan</a>
-        <?php endif; ?>
+            <?php if (in_array($role, ['admin', 'petugas'], true)): ?>
+                <a href="laporan.php">📊 Laporan</a>
+            <?php endif; ?>
 
-        <?php if ($role === 'admin'): ?>
-            <a href="pengguna.php">👥 Data Pengguna</a>
-            <a href="log_aktivitas.php">📜 Log Aktivitas</a>
+            <?php if ($role === 'admin'): ?>
+                <a href="pengguna.php">👥 Data Pengguna</a>
+                <a href="log_aktivitas.php">📜 Log Aktivitas</a>
+                <a href="backup_restore.php">💾 Backup dan Restore</a>
+            <?php endif; ?>
         <?php endif; ?>
 
         <a href="logout.php">🚪 Logout</a>

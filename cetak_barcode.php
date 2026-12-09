@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/includes/app.php';
 
-wajibRole(['admin', 'petugas']);
+wajibRole(['admin']);
 
 // Mengambil seluruh data barang
 $stmt = $pdo->query("
